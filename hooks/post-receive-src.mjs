@@ -19,12 +19,13 @@ async function main() {
   } catch {}
 
   // Same shape as post-finish-src.mjs: metadata lives under Event.Upload.MetaData.
-  // bookTitle/itemIndex/bytesBeforeThisItem/orderBytesTotal are set once by
+  // itemTitle/itemIndex/bytesBeforeThisItem/orderBytesTotal are set once by
   // the app at upload-creation time (see UploadManager.swift's
   // Upload-Metadata) and replayed by tusd on every hook call for this
   // upload's lifetime — so this script never needs to track any state of
   // its own across calls, just relay tusd's own live Offset plus that
-  // metadata.
+  // metadata. itemTitle is the product-neutral title (a book's or a
+  // frame's); app versions from before frames only send bookTitle.
   const upload = evt?.Event?.Upload;
   const meta = upload?.MetaData || {};
   const offset = upload?.Offset;
@@ -47,7 +48,7 @@ async function main() {
   const body = {
     orderId,
     currentItemIndex: Number(meta.itemIndex || 0),
-    currentItemTitle: meta.bookTitle || "",
+    currentItemTitle: meta.itemTitle || meta.bookTitle || "",
     bytesSentOverall: Number(meta.bytesBeforeThisItem || 0) + Number(offset),
     bytesTotalOverall: Number(meta.orderBytesTotal || 0),
     status: "uploading",

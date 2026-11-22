@@ -24,6 +24,18 @@ function ensureZip(name) {
   return name.toLowerCase().endsWith(".zip") ? name : `${name}.zip`;
 }
 
+// Which product an upload is, from the app's Upload-Metadata. App versions
+// from before frames existed only upload books and send no productType, so
+// a missing one means photobook. Books identify themselves with bookUid,
+// frames with frameUid — both are the client-generated id the order item
+// was checked out with.
+function describeProduct(meta) {
+  const productType = meta.productType || "photobook";
+  const designUid =
+    productType === "photoframe" ? meta.frameUid : meta.bookUid;
+  return { productType, designUid };
+}
+
 async function main() {
   const BUCKET = process.env.B2_BUCKET;
   const ENDPOINT = process.env.B2_ENDPOINT;
@@ -52,6 +64,7 @@ async function main() {
 
   const orderId = safe(meta.orderId);
   const itemId = safe(meta.itemId);
+  const { productType, designUid } = describeProduct(meta);
   const filename = ensureZip(
     safe(meta.filename || meta.name || `${uploadId}.zip`),
   );
@@ -91,6 +104,11 @@ async function main() {
   try {
     await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: sourceKey }));
 
+    // MetadataDirective COPY keeps the source object's user metadata, which
+    // tusd's s3store writes from the upload's tus metadata at creation
+    // (non-ASCII replaced with "?") — so productType, frameUid/bookUid,
+    // orderId and itemId all stay on the stored object, and whoever picks
+    // the zip up from B2 can tell a frame from a book without asking Django.
     await s3.send(
       new CopyObjectCommand({
         Bucket: bucket,
@@ -104,7 +122,12 @@ async function main() {
 
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: sourceKey }));
 
-    console.error("Moved upload", { sourceKey, destKey });
+    console.error("Moved upload", {
+      sourceKey,
+      destKey,
+      productType,
+      designUid,
+    });
   } catch (e) {
     console.error("post-finish move failed", e);
   }
