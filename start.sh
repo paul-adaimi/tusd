@@ -14,7 +14,11 @@ echo "B2_ENDPOINT=$B2_ENDPOINT"
 #
 # 1. -s3-concurrent-part-uploads (tusd's default is 10): a 46 MB book is ~8
 #    parts, all sent to B2 at once — that burst is what B2 turns away. A
-#    one-part frame never hit it.
+#    one-part frame never hit it. The limit is shared by every upload in
+#    progress, not per phone, and an upload holds a slot while it waits for
+#    the phone's next part too (s3store's uploadParts), so 2 let two phones
+#    on weak signal stall everyone else for up to a minute. 6 keeps bursts
+#    well under B2's old 10 while leaving room for 3–4 uploads at once.
 # 2. AWS_MAX_ATTEMPTS: tusd's S3 client (aws-sdk-go-v2, built from its
 #    default config, so it reads AWS_* env vars) tries each part only 3
 #    times. More attempts let a busy moment pass. Note the SDK also keeps a
@@ -26,7 +30,7 @@ echo "B2_ENDPOINT=$B2_ENDPOINT"
 # A Railway variable of the same name overrides each default below.
 export AWS_MAX_ATTEMPTS="${AWS_MAX_ATTEMPTS:-10}"
 export AWS_RETRY_MODE="${AWS_RETRY_MODE:-standard}"
-S3_CONCURRENT_PART_UPLOADS="${S3_CONCURRENT_PART_UPLOADS:-2}"
+S3_CONCURRENT_PART_UPLOADS="${S3_CONCURRENT_PART_UPLOADS:-6}"
 echo "AWS_MAX_ATTEMPTS=$AWS_MAX_ATTEMPTS AWS_RETRY_MODE=$AWS_RETRY_MODE S3_CONCURRENT_PART_UPLOADS=$S3_CONCURRENT_PART_UPLOADS"
 
 exec tusd \
